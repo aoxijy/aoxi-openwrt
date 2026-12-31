@@ -27,20 +27,19 @@ def fix(root: Path):
     # Linux 6.18.58 adds tc_depth between unreadable and tc_index.
     new = old.replace('-1030,6 +1030,9', '-1030,7 +1030,10').replace(
         '\n #if defined(CONFIG_NET_SCHED)', '\n \t__u8\t\t\ttc_depth:2;\n #if defined(CONFIG_NET_SCHED)')
-    # Lean now carries the stable tc_depth context itself. Preserve its hunk.
-    upstream = '''--- a/include/linux/skbuff.h
-+++ b/include/linux/skbuff.h
-@@ -1032,6 +1032,9 @@
- #endif
- 	__u8			unreadable:1;
- 	__u8			tc_depth:2;
-+#ifdef CONFIG_SHORTCUT_FE
-+	__u8			fast_forwarded:1;
-+#endif
- #if defined(CONFIG_NET_SCHED) || defined(CONFIG_NET_XGRESS)
- 	__u16			tc_index;	/* traffic control index */
- #endif'''
-    if section in (new, upstream):
+    if section == new:
+        return
+    # Lean now carries the stable tc_depth context + fast_forwarded itself.
+    # Its patch is already adapted; accept upstream context/line-number churn
+    # as long as both required fields are present with the right neighbouring
+    # lines.  (coolsnowwolf/lede changed the hunk header from -1032 to -1033.)
+    already_fixed = (
+        '+\t__u8\t\t\tfast_forwarded:1;' in section
+        and ' \t__u8\t\t\ttc_depth:2;' in section
+        and '\n+#ifdef CONFIG_SHORTCUT_FE\n' in section
+        and '+#endif\n #if defined(CONFIG_NET_SCHED) || defined(CONFIG_NET_XGRESS)' in section
+    )
+    if already_fixed:
         return
     if section != old:
         raise RuntimeError('Shortcut FE patch changed upstream; inspect before adapting')

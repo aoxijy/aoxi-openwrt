@@ -9,13 +9,31 @@ import shutil
 import sys
 import tarfile
 import tempfile
-import urllib.request
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+from github_auth import github_token, open_url  # noqa: E402
 
 
 def download(url, target):
-    request = urllib.request.Request(url, headers={'User-Agent': 'aoxi-openwrt-J-Box'})
-    with urllib.request.urlopen(request, timeout=120) as response, target.open('wb') as output:
+    if not github_token():
+        raise RuntimeError('MY_GITHUB_TOKEN is required to download private J-Box release assets')
+    with open_url(url, accept='application/octet-stream', timeout=120) as response, target.open('wb') as output:
         shutil.copyfileobj(response, output)
+
+
+def release_asset_url(version, name):
+    """Return the authenticated API asset URL (github.com download URLs are 404 for private repos)."""
+    release_url = f'https://api.github.com/repos/aoxijy/J-box/releases/tags/{version}'
+    if not github_token():
+        raise RuntimeError('MY_GITHUB_TOKEN is required to resolve private J-Box release assets')
+    with open_url(release_url, accept='application/vnd.github+json', timeout=60) as response:
+        release = json.load(response)
+    for asset in release.get('assets', []):
+        if asset.get('name') == name and isinstance(asset.get('url'), str):
+            return asset['url']
+    raise ValueError(f'Missing J-Box release asset: {name}')
 
 
 def clean_overlay(overlay):
@@ -76,11 +94,11 @@ def prepare(root, version):
     with tempfile.TemporaryDirectory(prefix='jbox-firmware-') as temporary:
         temporary = Path(temporary)
         archive, checksum = temporary / asset, temporary / 'checksum'
-        download(url + '.sha256', checksum)
+        download(release_asset_url(version, asset + '.sha256'), checksum)
         expected = checksum.read_text().split()[0]
         if not re.fullmatch(r'[a-f0-9]{64}', expected):
             raise ValueError('Invalid release checksum')
-        download(url, archive)
+        download(release_asset_url(version, asset), archive)
         digest = hashlib.sha256()
         with archive.open('rb') as stream:
             while block := stream.read(1024 * 1024):

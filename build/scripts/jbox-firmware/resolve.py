@@ -3,11 +3,14 @@
 import json
 import os
 import re
-import urllib.request
+import sys
+from pathlib import Path
 
-request = urllib.request.Request('https://api.github.com/repos/aoxijy/J-box/releases/latest',
-                                 headers={'User-Agent': 'aoxi-openwrt-J-Box'})
-with urllib.request.urlopen(request, timeout=60) as response:
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from github_auth import open_url  # noqa: E402
+
+with open_url('https://api.github.com/repos/aoxijy/J-box/releases/latest',
+              accept='application/vnd.github+json', timeout=60) as response:
     release = json.load(response)
 version = release['tag_name']
 assert not release['draft'] and not release['prerelease'], 'Expected a stable release'

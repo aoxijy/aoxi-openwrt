@@ -55,7 +55,7 @@ class FirmwareTests(unittest.TestCase):
                     archive.addfile(info, io.BytesIO(encoded))
             checksum = hashlib.sha256(package.read_bytes()).hexdigest()
             def download(url, destination):
-                if url.endswith('.sha256'):
+                if 'checksum' in url:
                     destination.write_text(checksum + '  release.tar.gz\n')
                 else:
                     shutil.copyfile(package, destination)
@@ -65,7 +65,9 @@ class FirmwareTests(unittest.TestCase):
                 file = root / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text('keep this\ncp /rom/etc/openclash/core/* /etc/openclash/core\n')
-            with patch.object(prepare, 'download', download):
+            def asset_url(version, name):
+                return 'mock://checksum' if name.endswith('.sha256') else 'mock://archive'
+            with patch.object(prepare, 'download', download), patch.object(prepare, 'release_asset_url', asset_url):
                 prepare.prepare(root, 'v0.1.209')
             self.assertNotIn('openclash=y', (root / '.config').read_text())
             self.assertIn('luci-app-passwall=y', (root / '.config').read_text())
